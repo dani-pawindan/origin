@@ -1,0 +1,169 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Origin - File Manager</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101522;color:white;font-family:Arial,sans-serif}
+header{padding:24px 18px;background:#182238;border-bottom:1px solid #34415a}
+.logo{font-size:30px;font-weight:bold;color:#70a5ff}
+header p{color:#aab7ce}
+main{padding:18px;max-width:700px;margin:auto}
+.card{background:#1b263b;padding:18px;border-radius:16px;margin-bottom:16px;border:1px solid #34415a}
+h3{margin-top:0}
+button,.upload{display:inline-block;background:#3978ed;color:white;border:0;padding:13px 17px;border-radius:9px;font-size:14px;margin:5px 3px;cursor:pointer}
+button:disabled{opacity:.5}
+.upload{background:#263a5c}
+input[type=file]{display:none}
+input[type=text]{width:100%;padding:13px;border-radius:8px;border:1px solid #50617c;background:#101522;color:white;margin:8px 0}
+.item{padding:12px;border-bottom:1px solid #34415a;overflow-wrap:anywhere}
+.muted{color:#9eacc2;font-size:13px}
+#status{color:#80b4ff;margin-top:12px;white-space:pre-wrap}
+footer{text-align:center;color:#8592a8;padding:25px}
+</style>
+</head>
+<body>
+<header>
+<div class="logo">◈ ORIGIN</div>
+<p>Smart Archive & File Manager</p>
+</header>
+
+<main>
+<div class="card">
+<h3>📂 Buka Arsip</h3>
+<p class="muted">Pilih file ZIP dari perangkat kamu.</p>
+<label class="upload" for="archive">Pilih File ZIP</label>
+<input type="file" id="archive" accept=".zip,application/zip">
+<div id="fileName" class="muted"></div>
+<div id="contents"></div>
+<button id="extract" disabled>Ekstrak Semua</button>
+</div>
+
+<div class="card">
+<h3>📦 Buat ZIP</h3>
+<p class="muted">Pilih beberapa file untuk dijadikan satu arsip.</p>
+<label class="upload" for="files">Pilih File</label>
+<input type="file" id="files" multiple>
+<div id="selected" class="muted"></div>
+<input type="text" id="zipName" value="Origin_Archive.zip" placeholder="Nama arsip">
+<button id="create">Buat ZIP & Download</button>
+</div>
+
+<div class="card">
+<h3>ℹ️ Informasi</h3>
+<p class="muted">Versi Origin 1.0</p>
+<p class="muted">Format ZIP didukung. RAR, 7Z dan LZH belum tersedia pada versi ini.</p>
+<div id="status">Origin siap digunakan.</div>
+</div>
+</main>
+
+<footer>ORIGIN © 2026 - File Management</footer>
+
+<script>
+let archive = null;
+let selectedFiles = [];
+
+const status = document.getElementById("status");
+const archiveInput = document.getElementById("archive");
+const contents = document.getElementById("contents");
+const extractButton = document.getElementById("extract");
+
+archiveInput.addEventListener("change", async function(){
+ const file = this.files[0];
+ if(!file) return;
+
+ if(!file.name.toLowerCase().endsWith(".zip")){
+   status.textContent = "Format belum didukung. Silakan pilih ZIP.";
+   return;
+ }
+
+ try{
+   status.textContent = "Membuka arsip...";
+   archive = await JSZip.loadAsync(file);
+   document.getElementById("fileName").textContent =
+      "File: "+file.name;
+   contents.innerHTML = "<h4>Isi Arsip:</h4>";
+
+   let count=0;
+   Object.values(archive.files).forEach(item=>{
+     if(!item.dir){
+       count++;
+       const div=document.createElement("div");
+       div.className="item";
+       div.textContent="📄 "+item.name;
+       contents.appendChild(div);
+     }
+   });
+
+   status.textContent="Berhasil membaca "+count+" file.";
+   extractButton.disabled=false;
+ }catch(error){
+   archive=null;
+   extractButton.disabled=true;
+   status.textContent="Gagal membuka ZIP: "+error.message;
+ }
+});
+
+extractButton.addEventListener("click",async function(){
+ if(!archive)return;
+
+ try{
+   status.textContent="Sedang mengekstrak...";
+   for(const item of Object.values(archive.files)){
+     if(item.dir)continue;
+     const blob=await item.async("blob");
+     const url=URL.createObjectURL(blob);
+     const a=document.createElement("a");
+     a.href=url;
+     a.download=item.name.split("/").pop();
+     a.click();
+     setTimeout(()=>URL.revokeObjectURL(url),30000);
+   }
+   status.textContent="Proses ekstraksi selesai.";
+ }catch(error){
+   status.textContent="Ekstraksi gagal: "+error.message;
+ }
+});
+
+document.getElementById("files").addEventListener("change",function(){
+ selectedFiles=Array.from(this.files);
+ document.getElementById("selected").textContent=
+   selectedFiles.length+" file dipilih.";
+});
+
+document.getElementById("create").addEventListener("click",async function(){
+ if(!selectedFiles.length){
+   status.textContent="Pilih file terlebih dahulu.";
+   return;
+ }
+
+ try{
+   status.textContent="Membuat arsip ZIP...";
+   const zip=new JSZip();
+
+   selectedFiles.forEach(file=>{
+     zip.file(file.webkitRelativePath || file.name,file);
+   });
+
+   const blob=await zip.generateAsync({type:"blob"});
+   const url=URL.createObjectURL(blob);
+   const a=document.createElement("a");
+   a.href=url;
+   let name=document.getElementById("zipName").value.trim();
+   if(!name)name="Origin_Archive.zip";
+   if(!name.toLowerCase().endsWith(".zip"))name+=".zip";
+   a.download=name;
+   a.click();
+   setTimeout(()=>URL.revokeObjectURL(url),30000);
+   status.textContent="ZIP berhasil dibuat dan diunduh!";
+ }catch(error){
+   status.textContent="Gagal membuat ZIP: "+error.message;
+ }
+});
+</script>
+</body>
+</html>
